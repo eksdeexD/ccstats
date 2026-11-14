@@ -328,7 +328,9 @@ def tail_state(path):
                                 txt = b.get("text") or ""; break
                     elif isinstance(c, str):
                         txt = c
-                    if txt.strip() and not txt.lstrip().startswith("<"):
+                    # a prompt that opens with a VS Code paste marker is still a human prompt
+                    lead = txt.lstrip()
+                    if lead and (not lead.startswith("<") or lead.startswith("<pasted_content ")):
                         last_kind = "user_prompt"
     return [tool_names[i] for i in last_ids if i not in answered], last_kind
 

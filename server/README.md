@@ -410,7 +410,12 @@ sections C–D are the limits and live-activity feeds. Everything is here, group
   (URL-stripped); `user_chars_typed` ("true typed" — also drops pasted ```fenced``` / `inline` code).
   All exclude auto-generated compaction/continuation summaries (`isCompactSummary`) and pasted
   markdown documents (a prompt with ≥3 structural markers — `##`+ headers plus `**bold**` spans — is
-  treated as pasted/generated, not hand-typed, and dropped whole).
+  treated as pasted/generated, not hand-typed, and dropped whole). **Pastes:** the VS Code
+  extension (Claude Code 2.1.280 and later) marks a paste of more than 800 characters or more than
+  2 line breaks in the transcript; those blocks are cut out and only the text typed around them
+  counts, with no length limit. Prompts from clients that don't mark pastes (older versions, the
+  terminal CLI) fall back to a length rule: a prompt over 600 words is taken as pasted and dropped
+  whole. Small unmarked pastes still count.
 - **Patterns / time-of-day:** `histograms.hours[24]`, `histograms.weekdays[7]`,
   `histograms.weekday_hour[7][24]` (Mon×hour joint matrix — the true "busiest weekday+hour"),
   `peak_hour`, `peak_weekday`; `daily_activity[]` (every day zero-filled → heatmap; each day carries

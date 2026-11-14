@@ -77,8 +77,8 @@ TZ_NAME, TZ = _resolve_tz(load_config())
 
 URL_RE = re.compile(r"https?://\S+")
 # For the "true typed" char count we additionally drop pasted code: fenced ```...``` blocks and
-# `inline` spans. This CC build inlines pasted text with no [Pasted text #N] marker, so code fences
-# are the best paste signal available. Strip fences BEFORE inline spans (order matters).
+# `inline` spans. Small pastes carry no marker in the transcript (see PASTE_BLOCK_RE for the large
+# ones), so code fences are the best signal for them. Strip fences BEFORE inline spans (order matters).
 FENCE_RE = re.compile(r"```.*?```", re.S)
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 # Pasted-markdown drop: a prompt carrying >= MD_DROP_MIN structural markdown indicators (## .. ######
@@ -89,15 +89,26 @@ INLINE_CODE_RE = re.compile(r"`[^`]*`")
 MD_HEADER_RE = re.compile(r"^[ \t]*#{2,6}[ \t]+\S", re.M)
 MD_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
 MD_DROP_MIN = 3
-# Length-based paste drop: a prompt longer than this many words (counted after URL stripping) is
-# treated as pasted content and dropped whole (words/chars/prompt counts), same as the markdown
-# drop above. Rationale: pasted text reaches the transcript inlined with NO marker, and prose-like
-# pastes (model output, documents, log narratives) carry no code fences or markdown either — length
-# is the only content-agnostic signal left. 600 was calibrated 2026-09-01 against ~4,000 counted
-# prompts from two users over 3-4.3 months: genuine hand-typed prompts virtually never exceed it
-# (worst corpus: 3 of 2,088 over 4.3 months, 0.14%), while the big inflators (multi-thousand-word
-# document/log/output pastes) sit far above it. Pastes below the limit still count — accepted noise,
-# bounded at 600 words each, versus the unbounded inflation this rule removes.
+# Paste markers: since Claude Code 2.1.280 the VS Code chat box wraps a paste of more than 800
+# characters or more than 2 line breaks in <pasted_content id="xxxx"> ... </pasted_content id="xxxx">
+# inside the prompt text (a 4-character id, repeated on the closing tag; a literal tag inside the
+# pasted text itself is written escaped, as <\pasted_content, so it does not open a block). For records
+# written by such a client the marked blocks are removed and only the text around them is counted,
+# with no length limit — the user's own words survive however long the paste or the prompt is.
+# Smaller pastes stay unmarked and still count (accepted noise, bounded by the marking threshold).
+PASTE_BLOCK_RE = re.compile(r'<pasted_content id="([^"]*)">.*?</pasted_content id="\1">', re.S)
+PASTE_MARKER_MIN_VERSION = (2, 1, 280)
+PASTE_MARKER_ENTRYPOINT = "claude-vscode"
+# Length-based paste drop — the fallback for records WITHOUT paste markers (clients older than the
+# version above, and entrypoints not known to write them, e.g. the terminal CLI): a prompt longer
+# than this many words (counted after URL stripping) is treated as pasted content and dropped whole
+# (words/chars/prompt counts), same as the markdown drop above. Rationale: there, pasted text
+# reaches the transcript inlined with NO marker, and prose-like pastes (model output, documents,
+# log narratives) carry no code fences or markdown either — length is the only content-agnostic
+# signal left. 600 was calibrated 2026-09-01 against ~4,000 counted prompts from two users over
+# 3-4.3 months: genuine hand-typed prompts virtually never exceed it (worst corpus: 3 of 2,088 over
+# 4.3 months, 0.14%), while the big inflators (multi-thousand-word document/log/output pastes) sit
+# far above it. Pastes below the limit still count — accepted noise, bounded at 600 words each.
 PASTE_DROP_WORDS = 600
 IGNORE_RE = re.compile(r"\bignore\b", re.IGNORECASE)
 WORK_SESSION_GAP = timedelta(minutes=20)   # an idle gap > this ENDS a work-session (continuity boundary)
@@ -146,6 +157,16 @@ def parse_ts(s):
         return dt
     except (ValueError, TypeError):
         return None
+
+
+def paste_markers_expected(rec):
+    """True when the client that wrote this transcript record marks pastes (see PASTE_BLOCK_RE):
+       the VS Code extension at PASTE_MARKER_MIN_VERSION or later. Anything else — older clients,
+       other entrypoints, an unparseable version — falls back to the length rule."""
+    if rec.get("entrypoint") != PASTE_MARKER_ENTRYPOINT:
+        return False
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", str(rec.get("version") or ""))
+    return bool(m) and tuple(int(x) for x in m.groups()) >= PASTE_MARKER_MIN_VERSION
 
 
 def local_date_str(dt):
@@ -264,8 +285,9 @@ def parse_session_records(files):
     # rids that got a FINALIZED record (non-null stop_reason). Claude Code streams each content
     # block as its own record carrying an early usage snapshot (stop_reason null, output_tokens
     # often 1), then writes the request's final cumulative usage on a stop_reason-bearing record.
-    # Main-session files always get that final; subagent files LOSE it on ~20% of requests (race
-    # in the writer, reproduced on CLI 2.1.177 and 2.1.222) — the true output tokens (including
+    # Main-session files always get that final; subagent files written by Claude Code before
+    # 2.1.307 LOSE it on ~20% of requests (race in the writer, fixed upstream in 2.1.307) — the
+    # true output tokens (including
     # ALL thinking tokens, which only ever appear in the final) then never reach disk, and
     # keep-max banks the near-zero snapshot. Unrecoverable at parse time; we count the affected
     # requests so totals can be labeled a lower bound. Upstream:
@@ -396,6 +418,12 @@ def parse_session_records(files):
                                         if isinstance(b, dict) and b.get("type") == "text")
                     else:
                         text = ""
+                    # Marked pastes (see PASTE_BLOCK_RE) are cut out before anything else, so a
+                    # paste-only prompt is dropped and a paste-first prompt keeps its typed part
+                    # instead of tripping the leading-"<" guard below.
+                    has_paste_markers = paste_markers_expected(r)
+                    if has_paste_markers:
+                        text = PASTE_BLOCK_RE.sub(" ", text)
                     stripped = text.strip()
                     if not stripped or stripped.startswith("<"):
                         continue
@@ -404,8 +432,9 @@ def parse_session_records(files):
                     if len(MD_HEADER_RE.findall(text)) + len(MD_BOLD_RE.findall(text)) >= MD_DROP_MIN:
                         continue
                     clean = URL_RE.sub("", text)
-                    # Over-length prompts are pasted content, dropped whole — see PASTE_DROP_WORDS.
-                    if len(clean.split()) > PASTE_DROP_WORDS:
+                    # Without paste markers, over-length prompts are taken as pasted content and
+                    # dropped whole — see PASTE_DROP_WORDS.
+                    if not has_paste_markers and len(clean.split()) > PASTE_DROP_WORDS:
                         continue
                     typed = INLINE_CODE_RE.sub("", FENCE_RE.sub("", clean))  # drop pasted code
                     ldt = dt.astimezone(TZ) if dt else None
@@ -556,7 +585,8 @@ def metrics_from_records(asst, users, events, date_min, date_max, wf_agents=()):
                 nightowl_active_min += mins
 
     # Requests whose final cumulative usage never reached the transcript (see parse_session_records:
-    # the subagent-writer race, anthropics/claude-code#84223). Their output tokens are undercounted
+    # the subagent-writer race in Claude Code before 2.1.307, anthropics/claude-code#84223). Their
+    # output tokens are undercounted
     # by an unknowable amount — banked per session so feeds can present subagent-heavy totals as a
     # lower bound. Gated on the session having at least one finalized request, so a transcript from
     # a (hypothetical) CLI that never wrote stop_reason at all doesn't flag every request.
@@ -848,8 +878,8 @@ def longest_and_current_streak(active_set, corpus_end):
 def aggregate(rows, pricing, pricing_date, generated_at):
     g = combine(rows)
     if g["lost_usage_requests"]:
-        warn("%d request(s) lost their final usage record (Claude Code subagent-writer bug, "
-             "anthropics/claude-code#84223) — output-token totals are a lower bound"
+        warn("%d request(s) lost their final usage record (subagent-writer bug in Claude "
+             "Code before 2.1.307, anthropics/claude-code#84223) — output-token totals are a lower bound"
              % g["lost_usage_requests"])
     corpus_start = g["date_min"] or generated_at[:10]
     corpus_end = g["date_max"] or generated_at[:10]
@@ -1682,8 +1712,8 @@ def build_fragment(home_glob, server, generated_at, mode="user"):
         sessions.append({"session_id": m["session_id"], "username": user, "project": name, "metrics": m})
     lost = sum(s["metrics"].get("lost_usage_requests", 0) or 0 for s in sessions)
     if lost:
-        warn("%d request(s) lost their final usage record (Claude Code subagent-writer bug, "
-             "anthropics/claude-code#84223) — output-token totals are a lower bound" % lost)
+        warn("%d request(s) lost their final usage record (subagent-writer bug in Claude "
+             "Code before 2.1.307, anthropics/claude-code#84223) — output-token totals are a lower bound" % lost)
     return {"server": server, "generated_at": generated_at, "sessions": sessions}
 
 

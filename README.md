@@ -49,14 +49,15 @@ You don't need the hardware — the same feeds render in a **web dashboard** in 
 minimum is just a **Linux machine that runs Claude Code**; the **Badgeware Tufty 2350** badge is an
 optional physical desk display on top.
 
-**Known accuracy caveat (upstream bug):** Claude Code's transcript writer often omits the final
-usage record for **subagent** requests (~20% of them; [anthropics/claude-code#84223
-](https://github.com/anthropics/claude-code/issues/84223)) — the missing output tokens (including
-all extended-thinking tokens) never reach disk, so no transcript-based tool can count them.
-Main-session numbers are exact; **subagent-heavy output-token totals are a lower bound** —
-reasoning-heavy agent workloads can be undercounted several-fold. ccstats counts the affected
-requests (`lost_usage_requests` in the feed) so you can see when a total is affected; once the
-bug is fixed upstream, new sessions heal automatically.
+**Known accuracy caveat (sessions recorded with Claude Code before 2.1.307):** older versions of
+Claude Code's transcript writer often omitted the final usage record for **subagent** requests
+(~20% of them; [anthropics/claude-code#84223](https://github.com/anthropics/claude-code/issues/84223),
+fixed in 2.1.307) — the missing output tokens (including all extended-thinking tokens) never
+reached disk, so no transcript-based tool can count them. Main-session numbers are exact, and so
+are subagent numbers from 2.1.307 on; for older sessions, **subagent-heavy output-token totals are
+a lower bound**. ccstats counts the affected requests (`lost_usage_requests` in the feed) so you
+can see how much of a total is affected; the count stops growing once every machine runs 2.1.307
+or later.
 
 ## What's in here
 

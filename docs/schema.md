@@ -23,7 +23,7 @@ Compact JSON, regenerated every 5 min. `meta.schema_version` is `1` — bump on 
                                 //   parallel sessions count ONCE (never double-counted), so this is bounded
                                 //   by real elapsed time, not the sum of session times.
     "nightowl_active_min": 0,   // union active minutes falling in local hours 00:00–05:59
-    "user_words": 0,            // real words typed (whitespace split, URLs stripped; excl. compaction summaries + pasted-markdown prompts)
+    "user_words": 0,            // real words typed (whitespace split, URLs stripped; excl. compaction summaries, pasted-markdown prompts and marked pastes — see server/README.md "Human input")
     "user_chars": 0,            // chars typed (URLs stripped)
     "user_chars_typed": 0,      // "true typed" chars: also drops pasted ```fenced```/`inline` code
     "user_prompts": 0,
@@ -33,13 +33,15 @@ Compact JSON, regenerated every 5 min. `meta.schema_version` is `1` — bump on 
     "tool_uses": 0,
     "agent_launches": 0,   // subagent launches, all-time: Agent/Task tool_use blocks + workflow-spawned subagent transcripts (subagents/workflows/**/agent-*.jsonl — Workflow launches write no tool_use block)
     "lost_usage_requests": 0,  // API requests whose final usage record never reached the transcript
-                               //   (Claude Code subagent-writer bug, anthropics/claude-code#84223: the
-                               //   final cumulative usage — including ALL thinking tokens — is written on
-                               //   a stop_reason-bearing record that subagent files lose on ~20% of
-                               //   requests; main sessions always get it). When > 0, output-token totals
-                               //   are a LOWER BOUND — reasoning-heavy subagent workloads can be
-                               //   undercounted several-fold. Additive field (older consumers ignore it;
-                               //   rows banked before it read as 0).
+                               //   (subagent-writer bug in Claude Code before 2.1.307,
+                               //   anthropics/claude-code#84223: the final cumulative usage — including
+                               //   ALL thinking tokens — is written on a stop_reason-bearing record that
+                               //   subagent files from those versions lose on ~20% of requests; main
+                               //   sessions always get it). When > 0, output-token totals are a LOWER
+                               //   BOUND — reasoning-heavy subagent workloads can be undercounted
+                               //   several-fold. Sessions recorded with 2.1.307 or later add nothing
+                               //   here. Additive field (older consumers ignore it; rows banked before
+                               //   it read as 0).
     "favorite_model": "…",
     "peak_hour": 0,        // 0–23, local
     "peak_weekday": 0      // 0=Mon … 6=Sun

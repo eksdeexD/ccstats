@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.5.10 — 2026-11-14
+
+Server/pipeline-only patch — no firmware change (the version number moves in lockstep).
+
+**Typed word/char stats now use Claude Code's paste markers.** Since Claude Code 2.1.280 the
+VS Code chat box marks a paste of more than 800 characters or more than 2 line breaks in the
+transcript (`<pasted_content id="…">` … `</pasted_content id="…">`). For prompts written by the
+VS Code extension at 2.1.280 or later, `extract.py` now cuts those blocks out and counts only the
+text typed around them:
+
+- A long hand-typed prompt counts in full — the 600-word drop from 1.4.1 no longer applies to
+  these prompts.
+- Text typed before or after a paste is kept. Previously a prompt that opened with a marked paste
+  was skipped whole, and one with typed text first was either counted paste and all or dropped by
+  the 600-word rule.
+- A prompt that is nothing but a paste is not counted as a prompt, as before.
+
+Unchanged: the markdown-document drop and the code-fence strip still apply everywhere, and
+prompts from clients that don't mark pastes (anything before 2.1.280, and the terminal CLI, whose
+transcript format is unverified) keep the 600-word rule — so history recorded before the markers
+existed is counted exactly as before. Pastes under the marking threshold carry no marker and
+still count as typed (bounded noise).
+
+The live monitor also recognises a prompt that opens with a marked paste as a human prompt.
+
+**Subagent undercount fixed upstream.** Claude Code 2.1.307 fixes
+[anthropics/claude-code#84223](https://github.com/anthropics/claude-code/issues/84223) (subagent
+transcripts losing their final usage record); a check on 2.1.325 found no lost records. Nothing
+changes in how ccstats counts: `lost_usage_requests` stays, because sessions recorded before
+2.1.307 remain undercounted and the counter shows how many requests that affects. The README,
+schema notes and the extract `WARN` now say the caveat applies to sessions recorded before
+2.1.307 only.
+
+Changelog tidy-up: the deploy instructions in four older entries (1.5.2, 1.5.6, 1.5.7, 1.5.9)
+no longer name a box-specific account.
+
+Retroactive for retained transcripts, as usual: metrics are recomputed per session on every
+extract run. Apply with the normal `git pull && sudo ./server/deploy.sh`; `extract.py` and
+`live-monitor.py` changed, so fragments also need
+`sudo ./server/pipeline/provision-remote.sh --update all` from main.
+
 ## 1.5.9 — 2026-10-07
 
 Server/pipeline-only patch — no firmware change (the version number moves in lockstep).
@@ -22,7 +63,7 @@ whole history: cache reads from 2026-09-28 to 2026-10-06 are now under-costed by
 fixed in size and shrinks as a share of the total over time — accepted as the simpler choice over
 date-windowed rates.
 
-Apply with the normal `git pull && ./server/deploy.sh` (as `slate`), then
+Apply with the normal `git pull && ./server/deploy.sh`, then
 `./server/pipeline/provision-remote.sh --update all` so fragments get the updated table.
 
 ## 1.5.8 — 2026-10-05
@@ -56,7 +97,7 @@ cache write $6.25) — 2.5× too high on every token type.
 
 Cost is recomputed from the ledger's per-model token counts each run, so deploying this
 retroactively corrects any historical Sonnet 5.5 cost. Apply with the normal
-`git pull && ./server/deploy.sh` (as `slate`), then `./server/pipeline/provision-remote.sh
+`git pull && ./server/deploy.sh`, then `./server/pipeline/provision-remote.sh
 --update all` so fragments get the updated table.
 
 ## 1.5.6 — 2026-09-22
@@ -73,7 +114,7 @@ the common ratio).
 
 Cost is recomputed from the ledger's per-model token counts each run, so deploying this
 retroactively corrects all historical Opus 5.5 cost. Apply with the normal
-`git pull && ./server/deploy.sh` (as `slate`), then `./server/pipeline/provision-remote.sh
+`git pull && ./server/deploy.sh`, then `./server/pipeline/provision-remote.sh
 --update all` so fragments get the updated table.
 
 Still open (tracked in `TODO.md`): 1-hour cache writes ($8.00 on Opus 5.5) are priced at the
@@ -160,7 +201,7 @@ old entry overestimated Sonnet 5 cost by 50% across its whole history.
 
 Cost is recomputed from the ledger's per-model token counts each run, so deploying this
 retroactively corrects all historical Fable 5.1 and Sonnet 5 cost. Apply with the normal
-`git pull && ./server/deploy.sh` (as `slate`); fragments get the updated table via
+`git pull && ./server/deploy.sh`; fragments get the updated table via
 `./server/pipeline/provision-remote.sh --update all` from main (provision-remote ships
 `pricing.json` alongside `extract.py`).
 
