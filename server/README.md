@@ -452,7 +452,7 @@ blocked on an `AskUserQuestion`).
 
 ### C. `claude-limits.json` — session/weekly limits (optional; the USAGE screen)
 Polled from the Claude OAuth usage endpoint every ~2 min. Each of `session` (5-hour), `weekly` (7-day),
-`weekly_opus`, `weekly_sonnet`: `utilization` (%), `resets_at` (absolute), `resets_in_sec`. Plus
+`weekly_opus`, `weekly_sonnet`, `weekly_fable`: `utilization` (%), `resets_at` (absolute), `resets_in_sec`. Plus
 `extra_usage` (`is_enabled`, `used_credits`, `monthly_limit`, `utilization`, `currency`); two cumulative
 counters `session_limit_hits`/`weekly_limit_hits` (distinct windows that hit ≥67%); and the feed's own
 `schema_version`, `generated_at`, `stale`, `error`, `source`. (Reset countdowns are recomputed

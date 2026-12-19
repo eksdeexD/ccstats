@@ -238,6 +238,17 @@ def norm_bucket(b):
     }
 
 
+def scoped_weekly_bucket(data, scope_key):
+    """The per-model weekly limit (e.g. scope_key "fable") from the response's `limits` list,
+    normalised to the usual bucket shape. None when the account has no such limit."""
+    for entry in data.get("limits") or []:
+        if isinstance(entry, dict) and entry.get("kind") == "weekly_scoped" \
+           and entry.get("scope_key") == scope_key:
+            return norm_bucket({"utilization": entry.get("percent"),
+                                "resets_at": entry.get("resets_at")})
+    return None
+
+
 def resets_in_sec(resets_at):
     if not resets_at:
         return None
@@ -266,6 +277,7 @@ def build_payload(data, source, server="main"):
         "weekly": norm_bucket(data.get("seven_day")),
         "weekly_opus": norm_bucket(data.get("seven_day_opus")),
         "weekly_sonnet": norm_bucket(data.get("seven_day_sonnet")),
+        "weekly_fable": scoped_weekly_bucket(data, "fable"),
         "extra_usage": {
             "is_enabled": bool(eu.get("is_enabled")),
             "used_credits": eu.get("used_credits"),
@@ -289,10 +301,11 @@ def stale_payload(prev, error, server="main"):
         "weekly": None,
         "weekly_opus": None,
         "weekly_sonnet": None,
+        "weekly_fable": None,
         "extra_usage": (prev or {}).get("extra_usage"),
     }
     if prev:
-        for k in ("session", "weekly", "weekly_opus", "weekly_sonnet"):
+        for k in ("session", "weekly", "weekly_opus", "weekly_sonnet", "weekly_fable"):
             b = prev.get(k)
             if isinstance(b, dict):
                 b = dict(b)
@@ -552,7 +565,9 @@ def main():
             payload["session"] and payload["session"]["resets_in_sec"],
             payload["weekly"] and payload["weekly"]["resets_in_sec"],
             f" extra_credits={payload['extra_usage']['used_credits']}"
-            if payload.get("extra_usage") else ""))
+            if payload.get("extra_usage") else "")
+            + (f" fable={payload['weekly_fable']['utilization']}%"
+               if payload.get("weekly_fable") else ""))
     else:
         prev = read_prev(args.output)
         payload = stale_payload(prev, source, server=args.server)  # `source` holds the error string here

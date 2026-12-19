@@ -29,6 +29,7 @@ import badgeware  # noqa: F401 -- drawing globals
 import avatar_bubbles
 import avatar_frames
 import content_pack
+import options
 from screens_trophies import draw_glyph
 
 # ---- the avatar screen's fixed geometry ----
@@ -113,6 +114,9 @@ DOT_LIFT = 5
 # improvement (user feedback 2026-06-12). The drip offset stays screen-space.
 SWEAT_CYCLE_MILLISECONDS = 2600  # anchor is per-sprite (avatar_frames.SPRITES)
 STRESS_MILD_PERCENT = 60  # session utilization thresholds (web STRESS_MILD/FULL)
+# weekly stands in when the plan has no session limit; a week moves slowly, so
+# the bar sits higher or the mascot would sweat for days
+STRESS_WEEKLY_PERCENT = 80
 # bead pixel art (6x8 grid at x2 = 12x16 px), colours fixed so it always
 # reads as sweat regardless of palette (same as the web's inline fills)
 SWEAT_OUTLINE = ((2, 0, 2, 1), (1, 1, 1, 2), (4, 1, 1, 2), (0, 3, 1, 3),
@@ -532,9 +536,10 @@ class AvatarAnimator:
     def _stress_level(self):
         if self.stress_override is not None:
             return self.stress_override
-        limits = ((self.stats_payload or {}).get("limits") or {})
-        utilization = (limits.get("session") or {}).get("utilization")
-        return 1 if (utilization is not None and utilization >= STRESS_MILD_PERCENT) else 0
+        # session utilization, or weekly on a plan without a session limit
+        bucket, utilization = options.stress_reading((self.stats_payload or {}).get("limits"))
+        threshold = STRESS_MILD_PERCENT if bucket == "session" else STRESS_WEEKLY_PERCENT
+        return 1 if (utilization is not None and utilization >= threshold) else 0
 
     def _draw_eye_slits(self, P, frame, origin_x, origin_y):
         # squash the WHOLE eye group (whites + pupils together) toward its

@@ -30,6 +30,7 @@ const trim = s => String(s).replace(/\.0$/,'');
 function fmtScaled(n, unit, suffix){ const s=n/unit; return (s>=100 ? String(Math.round(s)) : trim(s.toFixed(1)))+suffix; }
 function fmtTokens(n){ n=n||0; if(n>=1e9) return trim((n/1e9).toFixed(1))+'B'; if(n>=1e6) return fmtScaled(n,1e6,'M'); if(n>=1e3) return Math.round(n/1e3)+'K'; return String(Math.round(n)); }
 function fmtCompact(n){ n=n||0; if(n>=1e9) return trim((n/1e9).toFixed(1))+'B'; if(n>=1e6) return fmtScaled(n,1e6,'M'); if(n>=1e3) return fmtScaled(n,1e3,'K'); return String(Math.round(n)); }
+function fmtCompactShort(n){ n=n||0; return (n>=1e4 && n<999500) ? Math.round(n/1e3)+'K' : fmtCompact(n); }   // K without decimal from 10K up ("37K") — MODELS > BY TURNS
 function fmtMin(min){ min=Math.max(0,Math.round(min||0)); const h=Math.floor(min/60), m=min%60; return h>0 ? h+'H '+(m<10?'0':'')+m+'M' : m+'M'; }
 function fmtUSD(n){ n=n||0; return '$'+(n>=1000 ? trim((n/1000).toFixed(1))+'K' : String(Math.round(n))); }   // whole dollars; ≥$1000 → "1.1K" / "3.7K"
 function fmtDur(sec){ sec=Math.max(0,Math.round(sec||0));   // seconds → "1H 42M" / "37M 10S" / "12S"
@@ -152,7 +153,8 @@ const SAMPLE = (function(){
     cost_estimate:{total_usd:246.65},
     limits:{ stale:false, generated_at:'2026-06-08T14:30:00',
       session:{utilization:65, resets_in_sec:8040},    // ~2H 14M
-      weekly: {utilization:45, resets_in_sec:277800} },  // ~3D 5H
+      weekly: {utilization:45, resets_in_sec:277800},    // ~3D 5H
+      weekly_fable:{utilization:30, resets_in_sec:277800} },
     top_tools:[{name:'Bash',count:1620},{name:'Read',count:980},{name:'Edit',count:610},
       {name:'Write',count:240},{name:'Grep',count:180},{name:'Agent',count:157},{name:'Glob',count:96},{name:'TodoWrite',count:74}],
     models:[{name:'claude-opus-4-7',turns:3100,pct:44.0},{name:'claude-opus-4-6',turns:1900,pct:27.0},
@@ -179,7 +181,8 @@ const SAMPLE = (function(){
           record_day_words:{date:'2026-06-08',value:13557}, record_day_prompts:{date:'2026-06-07',value:131}, record_day_active_min:{date:'2026-06-07',value:723}, record_day_sessions:{date:'2026-06-07',value:11} },
         windows:{ '24h':{tokens_input:900000,tokens_output:180000}, '7d':{tokens_input:7000000,tokens_output:1400000},
           '30d':{tokens_input:22000000,tokens_output:4400000}, all:{ tokens_input:38000000, tokens_output:6600000, prompts:3380, night_owl_pct:11.4 } },
-        limits:{ session:{utilization:38, resets_in_sec:5400}, weekly:{utilization:52, resets_in_sec:190800} },
+        limits:{ session:{utilization:38, resets_in_sec:5400}, weekly:{utilization:52, resets_in_sec:190800},
+          weekly_fable:{utilization:41, resets_in_sec:190800} },
         projects:[{name:'Orbit',tokens_input:3200000,tokens_output:600000,cost_estimate_usd:42.10,user_prompts:180,user_words:22000,total_active_min:1600,agent_launches:30},
           {name:'Quartz',tokens_input:1800000,tokens_output:340000,cost_estimate_usd:24.50,user_prompts:110,user_words:14000,total_active_min:920,agent_launches:8},
           {name:'Pelican',tokens_input:900000,tokens_output:170000,cost_estimate_usd:12.30,user_prompts:60,user_words:7000,total_active_min:480,agent_launches:3}] }] } };
@@ -514,14 +517,17 @@ function drawUsage(P, d){
     P.rect(spx-7-tw-5, 10, 3,3, cc);                               // status dot left of the chip text
   }
   // YOUR USAGE — SESSION (Accent 1) + WEEKLY (Accent 2) utilization bar-rows (label + bar + pct)
+  // + the Fable weekly limit as an optional third row (firmware: DISPLAY > SHOW FABLE USAGE, on by default;
+  // drawn only when the feed reports limits.weekly_fable). With it the row pitch tightens so three bars fit.
   seclabel(P, 'YOUR USAGE', SECLABEL_Y);
-  const sp=sess.utilization, wp=wk.utilization;
-  barRow(P, 48, 'SESSION', sp!=null?Math.max(0,Math.min(1,sp/100)):0, sp!=null?Math.round(sp)+'%':'-', 1);
-  barRow(P, 70, 'WEEKLY',  wp!=null?Math.max(0,Math.min(1,wp/100)):0, wp!=null?Math.round(wp)+'%':'-', 2);
+  const fb=L.weekly_fable||null, y0=fb?46:48, pitch=fb?17:22;
+  const myRow=(i,label,b,n)=>{ const u=(b||{}).utilization;
+    barRow(P, y0+i*pitch, label, u!=null?Math.max(0,Math.min(1,u/100)):0, u!=null?Math.round(u)+'%':'-', n); };
+  myRow(0,'SESSION',sess,1); myRow(1,'WEEKLY',wk,2); if(fb) myRow(2,'FABLE',fb,1);
   // OPPONENT USAGE — a rival's session/weekly bars (+ reset countdown under each label), shown only with a peer
   const rival=(d.competition&&d.competition.peers&&d.competition.peers[0])||null, rvLim=(rival&&rival.limits)||null;
   if(rvLim){
-    seclabel(P, 'OPPONENT USAGE', 94);
+    seclabel(P, 'OPPONENT USAGE', fb?97:94);
     // stale rival data: resets_at stays correct until it passes, so keep the countdown ticking while it's
     // still in the future — but once it expires a fresh read would have delivered the NEXT window's
     // resets_at, which stale data can't, so blank it ('-') instead of pinning at 'NOW' forever.
@@ -529,8 +535,10 @@ function drawUsage(P, d){
     // poller serving last-known values because he hasn't run Claude Code lately (limits.stale=true).
     const rvStale=!!((rival._fetch && rival._fetch.ok===false) || rvLim.stale);
     const rvReset=b=>{ const s=secFrom(b); return (rvStale && s!=null && s<=0) ? '-' : fmtReset(s); };
-    oppRow(P, 110, 'SESSION', (rvLim.session||{}).utilization, rvReset(rvLim.session), 1);
-    oppRow(P, 134, 'WEEKLY',  (rvLim.weekly||{}).utilization,  rvReset(rvLim.weekly),  2);
+    const op=fb?20:24;
+    oppRow(P, 110,    'SESSION', (rvLim.session||{}).utilization, rvReset(rvLim.session), 1);
+    oppRow(P, 110+op, 'WEEKLY',  (rvLim.weekly||{}).utilization,  rvReset(rvLim.weekly),  2);
+    if(fb) oppRow(P, 110+2*op, 'FABLE', (rvLim.weekly_fable||{}).utilization, null, 1);   // resets with WEEKLY
   }
   // RESETS — my reset countdowns, pinned to the bottom (like /view's margin-top:auto)
   seclabel(P, 'RESETS', 171);
@@ -859,7 +867,7 @@ function drawModels(P, d){
   const turnTop=models.slice(0,6), mmax=turnTop.length?(turnTop[0].turns||1):1, LIST_Y=byY+14;
   const PITCH=turnTop.length?Math.min(22, Math.floor((222-LIST_Y)/turnTop.length)):22;
   turnTop.forEach((m,i)=>barRow(P, LIST_Y+i*PITCH, shortModel(m.name),
-    (m.turns||0)/mmax, fmtCompact(m.turns), i===0?1:2, null, null, 'modelTurnLabel'));
+    (m.turns||0)/mmax, fmtCompactShort(m.turns), i===0?1:2, null, null, 'modelTurnLabel'));
 }
 
 /* ---------- TROPHIES — 14 families × 4 tiers; grid of glyph + name + pips (+ NEXT UP / VS AWARDS) ---------- */
@@ -975,9 +983,12 @@ function drawAvatar(P, d){
   const C=P.pal, L=d.limits||{}, sess=L.session||{}, days=d.daily_activity||[];
   const today=days.length?days[days.length-1]:{tokens_io:0,prompts:0,words:0};
   chrome(P, 'CLAUDE CODE', 'STANDBY');
-  // SESSION bar at the very top (utilization), then the today line below it
-  if(_OPTS.avatarSessBar){ const sp=sess.utilization;
-    P.text('SESSION', 6, 30, C.creamD, 'caption', {sp:1});
+  // SESSION bar at the very top (utilization), then the today line below it. A plan with no session
+  // limit reports session:null while weekly still has a reading — the bar shows WEEKLY instead
+  // (firmware options.effective_avatar_line).
+  if(_OPTS.avatarSessBar){ const wk=L.weekly||{}, noSess=sess.utilization==null && wk.utilization!=null;
+    const sp=noSess?wk.utilization:sess.utilization;
+    P.text(noSess?'WEEKLY':'SESSION', 6, 30, C.creamD, 'caption', {sp:1});
     bar(P, 52, 29, 230, 8, sp!=null?Math.max(0,Math.min(1,sp/100)):0, 1);
     P.text(sp!=null?Math.round(sp)+'%':'-', 314, 30, C.a1, 'caption', {align:'r'}); }
   if(_OPTS.avatarStats) P.text(fmtTokens(today[dayMetric()]||0)+' TOKENS • '+fmtInt(today.prompts||0)+' PROMPTS • '+fmtCompact(today.words||0)+' WORDS',
@@ -995,12 +1006,12 @@ function drawOptDisplay(P, d){
   chrome(P, 'DISPLAY', 'OPTIONS');
   seclabel(P, 'PREFERENCES', SECLABEL_Y);
   // Mirrors the firmware DISPLAY editor (screens_options.draw_options_display) at
-  // its default settings. The full preferences list is 13 rows; the device shows
+  // its default settings. The full preferences list is 14 rows; the device shows
   // DISPLAY_VISIBLE_ROWS (10) at a time and scrolls the rest (like SCREENS), so
   // this static mirror shows the first window (rows 1-10) + the windowed count.
   const rows=[['TOKENS DEFAULT','WITHOUT CACHE'],['BOOT SCREEN','CLAUDE CODE'],['FONT PRESET','PRESET1'],
     ['ANIMATION SPEED','1.0X'],['BRIGHTNESS','85%'],['DIM ON BATTERY','ON'],['AVATAR LINE 1','MY SESSION'],
-    ['AVATAR LINE 2','DAILY STATS'],['BATTERY SAVER','ON'],['AUTO BOOT','ON'],['DEMO MODE','>'],
+    ['AVATAR LINE 2','DAILY STATS'],['SHOW FABLE USAGE','ON'],['BATTERY SAVER','ON'],['AUTO BOOT','ON'],['DEMO MODE','>'],
     ['RESET DEFAULTS','>'],['ABOUT','>']];
   const LIST_Y=44, PITCH=18, BOXH=16, MAXROWS=10;                                 // device pitch/box (web was 23/18 — too tall)
   P.text('1-'+Math.min(MAXROWS,rows.length)+' / '+rows.length, 314, SECLABEL_Y,   // windowed row count (over the section dashes)

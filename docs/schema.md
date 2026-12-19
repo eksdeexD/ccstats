@@ -185,6 +185,7 @@ on a stale read).
   "weekly":        { "utilization": 12.0, "resets_at": "…Z", "resets_in_sec": 456789 },  // 7-day
   "weekly_opus":   null,        // same bucket shape, or null if the account has no such limit
   "weekly_sonnet": null,
+  "weekly_fable":  null,        // the Fable weekly limit (same shape; resets with `weekly`), or null
   "extra_usage": { "is_enabled": true, "used_credits": 0.0, "monthly_limit": 3000,
                    "utilization": 0.0, "currency": "EUR" },
   "session_limit_hits": 0,      // cumulative count of distinct windows that crossed ≥67%

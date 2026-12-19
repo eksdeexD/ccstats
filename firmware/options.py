@@ -40,6 +40,44 @@ def avatar_line(slot):
     return settings.get("avatar_line_%d" % slot)  # slot 1 or 2 -> AVATAR line mode
 
 
+# Plans without a 5-hour session limit report no session bucket at all (the
+# feed carries session: null while weekly still has a reading). A session bar
+# could never fill there, so session-based displays fall back to weekly. The
+# stored setting is left alone: the fallback is decided from the live feed at
+# draw time and undoes itself if a session reading ever shows up.
+def has_session_limit(limits):
+    limits = limits or {}
+    if (limits.get("session") or {}).get("utilization") is not None:
+        return True
+    return (limits.get("weekly") or {}).get("utilization") is None  # no data at all = unknown
+
+
+def rival_limits(stats_payload):
+    rival = (((stats_payload or {}).get("competition") or {}).get("peers") or [None])[0]
+    return (rival or {}).get("limits") or {}
+
+
+def effective_avatar_line(mode, stats_payload):
+    """The mode actually drawn for a configured AVATAR line mode. With no
+    session limit on my plan BOTH session lines show weekly (so the two bars
+    stay comparable); a rival without one only moves the rival's line."""
+    if mode not in ("my_session", "rival_session"):
+        return mode
+    if not has_session_limit((stats_payload or {}).get("limits")):
+        return "my_weekly" if mode == "my_session" else "rival_weekly"
+    if mode == "rival_session" and not has_session_limit(rival_limits(stats_payload)):
+        return "rival_weekly"
+    return mode
+
+
+def stress_reading(limits):
+    # (bucket name, utilization) driving the avatar's stress: session, or
+    # weekly when the plan has no session limit
+    limits = limits or {}
+    bucket = "session" if has_session_limit(limits) else "weekly"
+    return bucket, (limits.get(bucket) or {}).get("utilization")
+
+
 def token_value(record):
     # tokVal(): resolve any record carrying token fields to one number per mode.
     if not record:

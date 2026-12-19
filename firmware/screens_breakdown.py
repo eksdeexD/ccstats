@@ -17,6 +17,7 @@ import re
 
 from formatters import (
     format_compact,
+    format_compact_short,
     format_duration,
     format_integer_grouped,
     format_tokens,
@@ -255,5 +256,5 @@ def draw_models(P, stats_payload):
     for index, model in enumerate(turn_top):
         draw_bar_row(P, list_y + index * row_pitch, short_model_name(model.get("name")),
                      (model.get("turns") or 0) / maximum_turns,
-                     format_compact(model.get("turns", 0)), 1 if index == 0 else 2,
+                     format_compact_short(model.get("turns", 0)), 1 if index == 0 else 2,
                      name_role="model_turn_label")

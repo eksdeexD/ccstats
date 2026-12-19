@@ -57,6 +57,16 @@ def format_compact(value):
     return "%d" % round(value)
 
 
+def format_compact_short(value):
+    # format_compact, but K drops its decimal from 10K up: 9940 -> "9.9K",
+    # 37100 -> "37K" (fmtCompactShort). At most 4 characters below 1M, for
+    # values that sit right after a full-width bar (MODELS > BY TURNS).
+    value = value or 0
+    if 1e4 <= value < 999500:
+        return "%dK" % round(value / 1e3)
+    return format_compact(value)
+
+
 def format_integer_grouped(value):
     # 1234567 -> "1,234,567" (fmtInt; MicroPython has no ',' format specifier)
     digits = "%d" % round(value or 0)

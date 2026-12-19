@@ -1053,6 +1053,7 @@ def read_limits(path):
     except Exception:
         return None
     return {"session": d.get("session"), "weekly": d.get("weekly"),
+            "weekly_fable": d.get("weekly_fable"),   # per-model weekly limit, or None
             "stale": d.get("stale"), "generated_at": d.get("generated_at"),
             # cumulative counts of distinct 5h/7d windows that ever hit >=90% (SESSION/WEEKLY PUSH trophies)
             "session_limit_hits": d.get("session_limit_hits", 0),

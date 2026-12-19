@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.6.0 — 2026-12-19
+
+**Plans without a session limit.** Some plans have no 5-hour session limit; the usage endpoint
+then reports no session bucket at all while the weekly one is still there (the feed carries
+`session: null`). A session bar could never fill on such a plan, so the badge now falls back to
+weekly, decided from the live feed each time it draws:
+
+- **Home screen:** an avatar line set to MY SESSION draws your weekly bar instead, and a RIVAL
+  SESSION line draws the rival's weekly so the two stay comparable. If only the rival has no
+  session limit, only the rival's line falls back.
+- **OPTIONS > DISPLAY** shows what the line really draws, e.g. `MY WEEKLY (AUTO)`. The saved
+  setting is not changed, so the session bar returns by itself if a session reading shows up.
+- **Avatar stress** follows weekly (from 80%) when there is no session limit.
+- USAGE LIMITS is unchanged: SESSION and SESSION RESET read `-`.
+
+**Fable weekly limit on USAGE LIMITS.** The usage endpoint reports the Fable weekly limit as its
+own counter; `usage-monitor.py` now publishes it as `weekly_fable` in `claude-limits.json`, and it
+is folded into the competitor feed with the other limits. USAGE LIMITS shows it as a third FABLE
+bar for you and for your opponent (row spacing tightens to fit). It resets with WEEKLY, so it has
+no countdown of its own. New option **OPTIONS > DISPLAY > SHOW FABLE USAGE**, on by default. The
+rows appear only once your own feed carries the field; an opponent whose server is not updated
+yet shows `-`.
+
+**MODELS > BY TURNS** drops the decimal from 10K up (`37K`, not `37.1K`), so the count no longer
+runs into a full-width bar.
+
+`/viewscreens` mirrors all three changes.
+
+Firmware: reinstall the app (`tools/install-app.py`). Server: `git pull && sudo ./server/deploy.sh`;
+`usage-monitor.py` and `extract.py` changed, so fragments also need
+`sudo ./server/pipeline/provision-remote.sh --update all` from main — until then a fragment's
+reading carries no `weekly_fable` and the FABLE rows come and go with whichever box polled last.
+
 ## 1.5.10 — 2026-11-14
 
 Server/pipeline-only patch — no firmware change (the version number moves in lockstep).

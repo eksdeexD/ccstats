@@ -16,6 +16,7 @@
 # that screen is visible.
 
 import avatar_animation
+import settings
 from formatters import (
     format_compact,
     format_integer_grouped,
@@ -27,6 +28,8 @@ from formatters import (
 from options import (
     avatar_line,
     day_metric_key,
+    effective_avatar_line,
+    rival_limits,
     token_value,
 )
 from screens_trophies import draw_glyph
@@ -127,11 +130,6 @@ def _draw_ghost_sprite(P, x, y, scale):
 _AVATAR_LINE_Y = (29, 44)
 
 
-def _rival_limits(stats_payload):
-    rival = ((stats_payload.get("competition") or {}).get("peers") or [None])[0]
-    return (rival or {}).get("limits") or {}
-
-
 def _draw_avatar_bar(P, y, utilization, accent_number):
     # mine = accent1, the rival's = accent2; identical to the session bar
     accent = P.palette.accent_pens(accent_number)[0]
@@ -140,6 +138,8 @@ def _draw_avatar_bar(P, y, utilization, accent_number):
 
 
 def _draw_avatar_line(P, mode, y, stats_payload, limits, today):
+    # a session line on a plan without a session limit draws weekly instead
+    mode = effective_avatar_line(mode, stats_payload)
     if mode == "none":
         return
     if mode == "daily_stats":
@@ -157,9 +157,9 @@ def _draw_avatar_line(P, mode, y, stats_payload, limits, today):
     elif mode == "my_weekly":
         _draw_avatar_bar(P, y, (limits.get("weekly") or {}).get("utilization"), 1)
     elif mode == "rival_session":
-        _draw_avatar_bar(P, y, (_rival_limits(stats_payload).get("session") or {}).get("utilization"), 2)
+        _draw_avatar_bar(P, y, (rival_limits(stats_payload).get("session") or {}).get("utilization"), 2)
     elif mode == "rival_weekly":
-        _draw_avatar_bar(P, y, (_rival_limits(stats_payload).get("weekly") or {}).get("utilization"), 2)
+        _draw_avatar_bar(P, y, (rival_limits(stats_payload).get("weekly") or {}).get("utilization"), 2)
 
 
 def draw_avatar(P, stats_payload):
@@ -203,27 +203,39 @@ def _opponent_row(P, y, label, utilization, reset_text, accent_number):
     P.text(_percent_text(utilization), ROW_VALUE_RIGHT, y, accent, "row_value", align="r")
 
 
+def _fable_row_shown(limits):
+    # DISPLAY > SHOW FABLE USAGE, and only when the feed reports that limit
+    # (an older server or a plan without it keeps the two-row layout)
+    return bool(settings.get("show_fable_usage") and (limits or {}).get("weekly_fable"))
+
+
 def draw_usage(P, stats_payload):
     limits = stats_payload.get("limits") or {}
     session = limits.get("session") or {}
     weekly = limits.get("weekly") or {}
+    # the FABLE rows tighten the pitch so three bars fit per block
+    with_fable = _fable_row_shown(limits)
 
     draw_chrome(P, "USAGE LIMITS", "")  # top-right intentionally blank
 
-    # YOUR USAGE — SESSION (accent 1) + WEEKLY (accent 2) utilization bars
+    # YOUR USAGE — SESSION (accent 1) + WEEKLY (accent 2) utilization bars,
+    # plus the Fable weekly limit (accent 1) as an optional third bar
     draw_section_label(P, "YOUR USAGE", SECTION_LABEL_Y)
-    session_percent = session.get("utilization")
-    weekly_percent = weekly.get("utilization")
-    draw_bar_row(P, 48, "SESSION", _utilization_fraction(session_percent),
-                 _percent_text(session_percent), 1)
-    draw_bar_row(P, 70, "WEEKLY", _utilization_fraction(weekly_percent),
-                 _percent_text(weekly_percent), 2)
+    my_rows = [("SESSION", session, 1), ("WEEKLY", weekly, 2)]
+    if with_fable:
+        my_rows.append(("FABLE", limits.get("weekly_fable") or {}, 1))
+    row_y, row_pitch = (46, 17) if with_fable else (48, 22)
+    for label, limit_block, accent_number in my_rows:
+        percent = limit_block.get("utilization")
+        draw_bar_row(P, row_y, label, _utilization_fraction(percent),
+                     _percent_text(percent), accent_number)
+        row_y += row_pitch
 
     # OPPONENT USAGE — the rival's bars + reset countdowns (only with a peer)
     rival = ((stats_payload.get("competition") or {}).get("peers") or [None])[0]
     rival_limits = (rival or {}).get("limits")
     if rival_limits:
-        draw_section_label(P, "OPPONENT USAGE", 94)
+        draw_section_label(P, "OPPONENT USAGE", 97 if with_fable else 94)
         # stale rival data: resets_at stays correct until it passes, but an
         # expired one can't be replaced by stale data — blank it, don't pin NOW
         fetch_state = (rival.get("_fetch") or {})
@@ -237,10 +249,16 @@ def draw_usage(P, stats_payload):
 
         rival_session = rival_limits.get("session") or {}
         rival_weekly = rival_limits.get("weekly") or {}
-        _opponent_row(P, 110, "SESSION", rival_session.get("utilization"),
+        row_y, row_pitch = (110, 20) if with_fable else (110, 24)
+        _opponent_row(P, row_y, "SESSION", rival_session.get("utilization"),
                       rival_reset_text(rival_session), 1)
-        _opponent_row(P, 134, "WEEKLY", rival_weekly.get("utilization"),
+        _opponent_row(P, row_y + row_pitch, "WEEKLY", rival_weekly.get("utilization"),
                       rival_reset_text(rival_weekly), 2)
+        if with_fable:
+            # no countdown: the Fable limit resets with WEEKLY, one row up
+            rival_fable = rival_limits.get("weekly_fable") or {}
+            _opponent_row(P, row_y + 2 * row_pitch, "FABLE",
+                          rival_fable.get("utilization"), None, 1)
 
     # RESETS — my reset countdowns, pinned to the bottom
     draw_section_label(P, "RESETS", 171)

@@ -159,7 +159,12 @@ def _display_rows(navigation):
         import options
 
         def text():
-            return options.AVATAR_LINE_LABELS[settings.get("avatar_line_%d" % slot)]
+            # show what the line really draws: a session line on a plan with
+            # no session limit falls back to weekly, marked (AUTO)
+            mode = settings.get("avatar_line_%d" % slot)
+            drawn = options.effective_avatar_line(mode, avatar_animation.animator.stats_payload)
+            label = options.AVATAR_LINE_LABELS[drawn]
+            return label + " (AUTO)" if drawn != mode else label
         return text
 
     def avatar_line_step(slot):
@@ -182,6 +187,7 @@ def _display_rows(navigation):
         ("DIM ON BATTERY", toggle_text("dim_on_battery"), toggle_step("dim_on_battery")),
         ("AVATAR LINE 1", avatar_line_text(1), avatar_line_step(1)),
         ("AVATAR LINE 2", avatar_line_text(2), avatar_line_step(2)),
+        ("SHOW FABLE USAGE", toggle_text("show_fable_usage"), toggle_step("show_fable_usage")),
         # the stored key is the OFF-switch; the row reads as the saver itself
         ("BATTERY SAVER", toggle_text("battery_saver_off", inverted=True), toggle_step("battery_saver_off")),
         ("WIFI INDICATOR", toggle_text("wifi_indicator"), toggle_step("wifi_indicator")),
