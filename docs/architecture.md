@@ -60,8 +60,9 @@ peer boxes on purpose. See `docs/remote-fragment.md` § "Privilege model on peer
 - Robust to corrupt/truncated lines and missing usage fields.
 
 ## Cost
-Per-model token totals × `pricing.json` rates, summed by category. Unknown models fall back to a
-default rate (logged). **Cost is hypothetical pay-as-you-go; real billing differs** (e.g. a Max
+Per-model token totals × `pricing.json` rates, summed by category. A model missing from the table is
+costed at the newest priced model of the same family that is not newer than it (Opus 4.7 rates if
+the family is unknown), and the stand-in is logged. **Cost is hypothetical pay-as-you-go; real billing differs** (e.g. a Max
 plan is a fixed price) — stated in the JSON's `cost_estimate.note`. Update `pricing.json` as rates
 change.
 

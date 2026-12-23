@@ -183,11 +183,46 @@ def load_pricing(path):
         return {}, "unknown"
 
 
+# claude-<family>-<major>[-<minor>][-<yyyymmdd>]: claude-opus-5-6, claude-opus-5, claude-haiku-4-5-20251001
+MODEL_ID_RE = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$")
+
+
+def parse_model_id(model):
+    """(family, (major, minor)) for a current-style model ID, else None."""
+    m = MODEL_ID_RE.match(model) if isinstance(model, str) else None
+    if not m:
+        return None
+    return m.group(1), (int(m.group(2)), int(m.group(3) or 0))
+
+
+def fallback_model_for(model, pricing):
+    """Which priced model stands in for one that is missing from the table.
+
+    A new release is usually priced like the one before it, so use the newest priced model of the
+    same family that is not newer than `model` (claude-opus-5-7 -> claude-opus-5-6). A model older
+    than everything priced in its family gets the oldest one there. Anything else (unknown family,
+    unparseable ID) gets FALLBACK_MODEL. It is still a guess: the caller warns either way.
+    """
+    parsed = parse_model_id(model)
+    if parsed:
+        family, version = parsed
+        siblings = []
+        for key in pricing:
+            kp = parse_model_id(key)
+            if kp and kp[0] == family:
+                siblings.append((kp[1], key))
+        if siblings:
+            older = [s for s in siblings if s[0] <= version]
+            return max(older)[1] if older else min(siblings)[1]
+    return FALLBACK_MODEL
+
+
 def cost_for_model_tokens(model, toks, pricing):
     rate = pricing.get(model)
     if rate is None:
-        warn("model %r not in pricing table; using %s rates" % (model, FALLBACK_MODEL))
-        rate = pricing.get(FALLBACK_MODEL, {})
+        stand_in = fallback_model_for(model, pricing)
+        warn("model %r not in pricing table; using %s rates" % (model, stand_in))
+        rate = pricing.get(stand_in, {})
     return {
         "input_usd": toks.get("input", 0) * rate.get("input", 0) / 1_000_000,
         "output_usd": toks.get("output", 0) * rate.get("output", 0) / 1_000_000,

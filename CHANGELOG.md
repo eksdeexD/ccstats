@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.6.1 — 2026-12-23
+
+Server/pipeline-only patch — no firmware change (the version number moves in lockstep).
+
+**Bugfix: three models added to `server/pipeline/pricing.json`**, all verified against the official
+pricing page on 2026-12-23 (per MTok: input / output / cache read / cache write):
+
+- `claude-opus-5-6` — $4 / $20 / $0.20 / $5, the same as Opus 5.5.
+- `claude-sonnet-5-6` — $2 / $10 / $0.10 / $2.50, the same as Sonnet 5.5.
+- `claude-fable-5-2` — $8 / $40 / $0.20 / $10. This entry was missing since the model's release,
+  so Fable 5.2 usage was costed at the Opus 4.7 fallback rates: input, output and cache writes
+  37.5% too low, cache reads 2.5× too high. In a cache-heavy mix the two errors can nearly cancel
+  in the total, but the per-category split was wrong.
+
+Cost is recomputed from the ledger on every run, so the corrected rates apply to all past usage of
+these models once deployed.
+
+**Unknown models now fall back to the previous model of the same family.** A model missing from
+the table used to be costed at Opus 4.7 rates whatever it was. It is now costed at the newest
+priced model of its own family that is not newer than it (`claude-opus-5-7` → `claude-opus-5-6`,
+`claude-haiku-5-6` → `claude-haiku-5-5`); a model older than everything priced in its family gets
+the oldest one there. Opus 4.7 remains the fallback for an unknown family or an ID that does not
+parse. This is still a guess — new releases have changed price before — so the
+`WARN: model 'X' not in pricing table; using Y rates` log line stays, now naming the model whose
+rates were used, and the table still needs the real entry.
+
+Apply with the normal `git pull && ./server/deploy.sh`, then
+`./server/pipeline/provision-remote.sh --update all` so fragments get the updated table and
+`extract.py`.
+
 ## 1.6.0 — 2026-12-19
 
 **Plans without a session limit.** Some plans have no 5-hour session limit; the usage endpoint
